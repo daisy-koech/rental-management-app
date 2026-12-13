@@ -4,6 +4,9 @@ import math
 import requests
 from extensions import db
 from models import User, Property, Unit, Lease, Payment, Notice, MaintenanceTicket, EndOfStay
+import base64
+import requests
+from flask import current_app
 
 
 def get_current_user():
@@ -1597,6 +1600,49 @@ def register_routes(app):
         db.session.commit()
 
         return user.to_dict(), 200
+
+    @app.route("/mpesa/test-auth", methods=["GET"])
+    def test_mpesa_auth():
+        consumer_key = current_app.config.get(
+            "MPESA_CONSUMER_KEY"
+        )
+        consumer_secret = current_app.config.get(
+            "MPESA_CONSUMER_SECRET"
+        )
+
+        if not consumer_key or not consumer_secret:
+            return {
+                "error": "M-Pesa credentials are not configured"
+            }, 500
+
+        credentials = f"{consumer_key}:{consumer_secret}"
+
+        encoded_credentials = base64.b64encode(
+            credentials.encode()
+        ).decode()
+
+        response = requests.get(
+            "https://sandbox.safaricom.co.ke/oauth/v1/generate"
+            "?grant_type=client_credentials",
+            headers={
+                "Authorization": f"Basic {encoded_credentials}"
+            },
+            timeout=30
+        )
+
+        if response.status_code != 200:
+            return {
+                "error": "M-Pesa authentication failed",
+                "details": response.text
+            }, 502
+
+        data = response.json()
+
+        return {
+            "message": "M-Pesa authentication successful",
+            "token_type": data.get("token_type"),
+            "expires_in": data.get("expires_in")
+        }, 200
 
 
 
